@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BlinkDetector,dateKey,eyeRatio,totals,streak,remaining,summarize,demoEAR,tracePoints} from './core.mjs';
+import {BlinkDetector,dateKey,eyeRatio,totals,streak,remaining,summarize,demoEAR,tracePoints,resolveTheme,validBreakLog,recordBreak,restoreTimer} from './core.mjs';
 function calibrated(){const d=new BlinkDetector();for(let i=0;i<30;i++)d.sample(.3,i*50);return d}
 test('calibration is personal and counts completed blinks only',()=>{const d=calibrated();assert.equal(d.baseline,.3);assert.equal(d.sample(.3,1500),false);assert.equal(d.sample(.15,1550),false);assert.equal(d.sample(.3,1650),true);assert.equal(d.sample(.3,1700),false)});
 test('prolonged closure and lost tracking are not blinks',()=>{const d=calibrated();d.sample(.3,1500);d.sample(.15,1550);d.sample(.15,1800);d.sample(.15,2100);assert.equal(d.sample(.3,2150),false);d.sample(.15,2200);d.lost();assert.equal(d.sample(.3,2300),false)});
@@ -16,3 +16,9 @@ test('calibration rejects highly inconsistent open-eye samples',()=>{const d=new
 test('weighted analytics handle different session durations and missing days',()=>{const result=summarize([{days:{a:{blinks:12,ms:60000},b:{blinks:10,ms:30000}}}],['a','b','c']);assert.deepEqual(result,{blinks:22,ms:90000,activeDays:2,rate:22*60000/90000});assert.equal(summarize([],['a']).rate,null)});
 test('synthetic demo is deterministic and demonstrates eyelid closure',()=>{assert.ok(demoEAR(2550)<.18);assert.ok(demoEAR(1000)>.25);assert.equal(demoEAR(1000),demoEAR(1000))});
 test('trace excludes invalid samples and has bounded coordinates for live window',()=>{assert.equal(tracePoints([]),'');assert.equal(tracePoints([.3,NaN,.2]).split(' ').length,2);assert.equal(tracePoints(Array(60).fill(.3)).split(' ')[0],'0.0,27.2')});
+
+test('theme preference resolves system and invalid values',()=>{assert.equal(resolveTheme('system',true),'light');assert.equal(resolveTheme('system',false),'dark');assert.equal(resolveTheme('lavender',true),'lavender');assert.equal(resolveTheme('invalid'),'dark')});
+test('break log rejects malformed and non-positive records',()=>{assert.deepEqual(validBreakLog({'2026-12-06':3,'2026-12-07':0,invalid:4,'2026-12-08':-1,'2026-12-09':1.5}),{'2026-12-06':3})});
+test('completed timed break is assigned to its actual completion date',()=>{const at=new Date(2026,11,6,23,59);const key=dateKey(at);const first=recordBreak({},at);assert.deepEqual(first,{[key]:1});assert.deepEqual(recordBreak(first,at),{[key]:2});assert.deepEqual(first,{[key]:1})});
+test('restoreTimer preserves paused and running intervals',()=>{assert.deepEqual(restoreTimer({phase:'focus',leftMs:12000,deadline:null},20),{phase:'focus',leftMs:12000,deadline:null});assert.deepEqual(restoreTimer({phase:'break',leftMs:20000,deadline:123456},20),{phase:'break',leftMs:20000,deadline:123456})});
+test('restoreTimer rejects invalid values and normalizes ready state',()=>{assert.deepEqual(restoreTimer({phase:'break',leftMs:99999,deadline:null},5),{phase:'focus',leftMs:300000,deadline:null});assert.deepEqual(restoreTimer({phase:'ready',leftMs:0,deadline:999},5),{phase:'ready',leftMs:0,deadline:null});assert.deepEqual(restoreTimer(null,25),{phase:'focus',leftMs:1500000,deadline:null})});
