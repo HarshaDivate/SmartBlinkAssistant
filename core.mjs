@@ -44,3 +44,36 @@ export function tracePoints(samples,width=320,height=68){
     [(width-(a.length-1-i)*width/Math.max(1,59)).toFixed(1),(height-Math.min(.5,s)/.5*height).toFixed(1)].join(',')
   ).join(' ');
 }
+
+
+export const THEMES=['dark','light','lavender','peach','ocean','system'];
+export const INTERVALS=[5,10,20,25,30,45,60];
+export function resolveTheme(choice,lightPreferred=false){
+  return choice==='system'?(lightPreferred?'light':'dark'):THEMES.includes(choice)?choice:'dark';
+}
+export function validBreakLog(raw){
+  const out={};
+  if(raw&&typeof raw==='object'&&!Array.isArray(raw)){
+    for(const [key,value] of Object.entries(raw)){
+      if(/^\d{4}-\d{2}-\d{2}$/.test(key)&&Number.isSafeInteger(value)&&value>0)out[key]=value;
+    }
+  }
+  return out;
+}
+export function recordBreak(log,endedAt){
+  const stamp=new Date(endedAt);
+  if(!Number.isFinite(+stamp))return log;
+  const key=dateKey(stamp);
+  return {...log,[key]:Math.min(Number.MAX_SAFE_INTEGER,(log[key]||0)+1)};
+}
+export function restoreTimer(raw,interval){
+  const focusMs=interval*60000;
+  const fresh={phase:'focus',leftMs:focusMs,deadline:null};
+  if(!raw||!['focus','ready','break'].includes(raw.phase)||!Number.isFinite(raw.leftMs))return fresh;
+  const max=raw.phase==='focus'?focusMs:20000;
+  if(raw.leftMs<0||raw.leftMs>max)return fresh;
+  if(raw.phase==='ready')return {phase:'ready',leftMs:0,deadline:null};
+  if(raw.deadline!==null&&(!Number.isFinite(raw.deadline)||raw.deadline<=0))return fresh;
+  if(raw.deadline===null&&raw.leftMs===0)return fresh;
+  return {phase:raw.phase,leftMs:raw.leftMs,deadline:raw.deadline};
+}
