@@ -1,171 +1,62 @@
-// ----- Variables -----
-let reminderMinutes = 0.1; // testing ~6 sec
-let timer = reminderMinutes * 60;
-
-let blinkCount = parseInt(localStorage.getItem('blinkCount')) || 0;
-let dailyLog = JSON.parse(localStorage.getItem('dailyLog')) || [];
-let streak = parseInt(localStorage.getItem('streak')) || 0;
-let badges = JSON.parse(localStorage.getItem('badges')) || [];
-
-const minutesSpan = document.getElementById('minutes');
-const secondsSpan = document.getElementById('seconds');
-const blinkCountDiv = document.getElementById('blinkCount');
-const streakDiv = document.getElementById('streakDiv');
-const badgeDiv = document.getElementById('badgeDiv');
-
-// ----- Reset Button -----
-const resetBtn = document.createElement('button');
-resetBtn.textContent = "Reset Daily Count 🔄";
-document.querySelector('main').appendChild(resetBtn);
-
-// ----- Initial UI -----
-blinkCountDiv.textContent = blinkCount;
-streakDiv.textContent = `${streak} days`;
-badgeDiv.textContent = badges.length ? badges.join(', ') : 'None';
-
-// ----- Chart.js -----
-const ctx = document.getElementById('blinkChart').getContext('2d');
-const blinkChart = new Chart(ctx, {
-  type: 'line',
-  data: {
-    labels: dailyLog.map((_, i) => `Session ${i+1}`),
-    datasets: [{
-      label: 'Blinks per Session',
-      data: dailyLog,
-      fill: true,
-      backgroundColor: 'rgba(0,121,107,0.2)',
-      borderColor: '#00796b',
-      tension: 0.3
-    }]
-  },
-  options: { scales: { y: { beginAtZero:true, stepSize:1 } } }
-});
-
-function updateChart() {
-  blinkChart.data.labels = dailyLog.map((_, i) => `Session ${i+1}`);
-  blinkChart.data.datasets[0].data = dailyLog;
-  blinkChart.update();
-}
-
-// ----- Timer -----
-function updateTimerDisplay() {
-  const mins = Math.floor(timer / 60);
-  const secs = Math.floor(timer % 60);
-  minutesSpan.textContent = mins.toString().padStart(2,'0');
-  secondsSpan.textContent = secs.toString().padStart(2,'0');
-}
-
-setInterval(() => {
-  timer--;
-  if(timer <= 0){
-    alert("Time to check your blinks!");
-    dailyLog.push(blinkCount);
-    localStorage.setItem('dailyLog', JSON.stringify(dailyLog));
-    updateChart();
-
-    const dailyGoal = 5;
-    if(blinkCount >= dailyGoal){
-      streak++;
-      localStorage.setItem('streak', streak);
-      streakDiv.textContent = `${streak} days`;
-
-      const badgeName = `Goal Achieved ${streak}d`;
-      if(!badges.includes(badgeName)){
-        badges.push(badgeName);
-        localStorage.setItem('badges', JSON.stringify(badges));
-        badgeDiv.textContent = badges.join(', ');
-      }
-    }
-
-    timer = reminderMinutes*60;
-  }
-  updateTimerDisplay();
-},1000);
-
-// ----- Reset -----
-resetBtn.addEventListener('click', () => {
-  blinkCount = 0; dailyLog=[]; streak=0; badges=[];
-  localStorage.setItem('blinkCount', blinkCount);
-  localStorage.setItem('dailyLog', JSON.stringify(dailyLog));
-  localStorage.setItem('streak', streak);
-  localStorage.setItem('badges', JSON.stringify(badges));
-
-  blinkCountDiv.textContent = blinkCount;
-  streakDiv.textContent = `${streak} days`;
-  badgeDiv.textContent = 'None';
-  updateChart();
-});
-
-// ----- Export CSV -----
-function exportCSV(){
-  let csv = "Session,Blinks\n";
-  dailyLog.forEach((val,i)=>{csv += `${i+1},${val}\n`;});
-  const blob = new Blob([csv], {type: "text/csv"});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = "blink_report.csv";
-  a.click(); URL.revokeObjectURL(url);
-}
-
-// ----- Polished Export Card -----
-const exportCard = document.createElement('section');
-exportCard.className = "card";
-const exportTitle = document.createElement('h2');
-exportTitle.textContent = "Export Data";
-const exportButton = document.createElement('button');
-exportButton.textContent = "Download Daily Report 📄";
-exportButton.addEventListener("click", exportCSV);
-exportCard.appendChild(exportTitle);
-exportCard.appendChild(exportButton);
-document.querySelector('main').appendChild(exportCard);
-
-// ----- Webcam Blink Detection -----
-const videoElement = document.getElementById('webcam');
-let prevEyeState = "open";
-let lastBlinkTime = 0;
-
-function computeEAR(landmarks, side){
-  const indices = side==='left'? [33,160,158,133,153,144] : [362,385,387,263,373,380];
-  const p1=landmarks[indices[0]], p2=landmarks[indices[1]], p3=landmarks[indices[2]];
-  const p4=landmarks[indices[3]], p5=landmarks[indices[4]], p6=landmarks[indices[5]];
-  function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
-  return (dist(p2,p6)+dist(p3,p5))/(2*dist(p1,p4));
-}
-
-function onResults(results){
-  if(!results.multiFaceLandmarks) return;
-  const landmarks = results.multiFaceLandmarks[0];
-  const leftEAR = computeEAR(landmarks,'left');
-  const rightEAR = computeEAR(landmarks,'right');
-  const avgEAR = (leftEAR+rightEAR)/2;
-  const EAR_THRESHOLD=0.25;
-  const now = Date.now();
-
-  if(avgEAR < EAR_THRESHOLD && prevEyeState === "open"){
-    if(now - lastBlinkTime > 200){ // min 200ms between blinks
-      blinkCount++;
-      localStorage.setItem('blinkCount', blinkCount);
-      blinkCountDiv.textContent = blinkCount;
-
-      blinkCountDiv.style.transform='scale(1.3)';
-      setTimeout(()=>{blinkCountDiv.style.transform='scale(1)';},200);
-
-      lastBlinkTime = now;
-    }
-    prevEyeState = "closed";
-  }
-
-  if(avgEAR >= EAR_THRESHOLD && prevEyeState === "closed"){
-    prevEyeState = "open";
-  }
-}
-
-const faceMesh = new FaceMesh({locateFile: (file)=>`https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`});
-faceMesh.setOptions({maxNumFaces:1, refineLandmarks:true, minDetectionConfidence:0.5, minTrackingConfidence:0.5});
-faceMesh.onResults(onResults);
-
-const camera = new Camera(videoElement, {onFrame: async()=>{await faceMesh.send({image:videoElement});}, width:320, height:240});
-camera.start();
-
-updateChart();
-updateTimerDisplay();
+import {dateKey,eyeRatio,BlinkDetector,totals,streak,remaining} from './core.mjs';
+const $=id=>document.getElementById(id), video=$('webcam');
+const KEY='blinkstudio.v4', CDN='https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/';
+const initial={sessions:[],active:null,theme:'dark',interval:20,sound:false,preview:true};
+let data={...initial}, storageOK=true;
+function validSession(s){return s&&typeof s.started==='string'&&s.days&&typeof s.days==='object'&&Object.values(s.days).every(x=>x&&Number.isFinite(x.ms)&&x.ms>=0&&Number.isInteger(x.blinks)&&x.blinks>=0)}
+try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved&&typeof saved==='object'){data={...initial,...saved};data.sessions=Array.isArray(saved.sessions)?saved.sessions.filter(validSession):[];if(validSession(data.active))data.sessions.push({...data.active,interrupted:true});data.active=null}}catch{storageOK=false}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(data));storageOK=true;$('storage-note').textContent=''}catch{storageOK=false;$('storage-note').textContent='Browser storage unavailable or full. Export before closing this page.'}}
+let stream=null,mesh=null,loading=null,mode='off',generation=0,frame=0,inflight=null,lastVideo=-1,lastTracked=null,session=null;
+const detector=new BlinkDetector();
+const duration=ms=>{const n=Math.floor(ms/1000);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')};
+const count=s=>Object.values(s?.days||{}).reduce((a,b)=>({blinks:a.blinks+b.blinks,ms:a.ms+b.ms}),{blinks:0,ms:0});
+function all(){return session?[...data.sessions,session]:data.sessions}
+function bucket(){const key=dateKey();return session.days[key]||(session.days[key]={blinks:0,ms:0})}
+function refreshStats(){const a=count(session);$('today').textContent=totals(all(),dateKey()).blinks.toLocaleString();$('session-count').textContent=a.blinks;$('tracked').textContent=duration(a.ms);$('rate').textContent=a.ms>=15000?(a.blinks*60000/a.ms).toFixed(1):'—';$('streak').textContent=streak(all())+' d';$('date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}
+function renderHistory(){const chart=$('chart');chart.replaceChildren();const days=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return {d,...totals(all(),dateKey(d))}});const max=Math.max(1,...days.map(x=>x.blinks));
+for(const day of days){const item=document.createElement('div');item.className='bar-item';const num=document.createElement('b');num.textContent=day.blinks;const track=document.createElement('div');track.className='bar-track';const fill=document.createElement('div');fill.className='bar-fill';fill.style.height=(day.blinks/max*100)+'%';track.append(fill);const label=document.createElement('span');label.textContent=day.d.toLocaleDateString(undefined,{weekday:'short'});item.title=day.d.toLocaleDateString()+': '+day.blinks+' detected blinks';item.append(num,track,label);chart.append(item)}
+const body=$('history');body.replaceChildren();for(const s of data.sessions.slice(-10).reverse()){const a=count(s),tr=document.createElement('tr');const stamp=new Date(s.started);for(const value of [(Number.isNaN(+stamp)?'Unknown':stamp.toLocaleString())+(s.interrupted?' *':''),a.blinks,duration(a.ms),a.ms>=15000?(a.blinks*60000/a.ms).toFixed(1):'—']){const cell=document.createElement('td');cell.textContent=value;tr.append(cell)}body.append(tr)}
+if(!body.children.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No completed sessions yet. Start tracking to build your history.';tr.append(td);body.append(tr)}}
+function setStatus(status,note){if($('status').textContent!==status)$('status').textContent=status;$('status').dataset.live=String(mode==='running');if(note&&$('camera-note').textContent!==note)$('camera-note').textContent=note}
+function preview(){const show=mode==='running'&&$('preview').checked;video.hidden=!show;$('placeholder').hidden=show;$('view-title').textContent=mode==='running'?'Preview hidden':mode==='starting'?'Starting camera…':'Your camera is off';$('view-note').textContent=mode==='running'?'Tracking continues locally.':'Start a session when you’re ready.'}
+function buttons(){ $('start').disabled=mode!=='off';$('stop').disabled=mode==='off';$('calibrate').disabled=mode!=='running';preview() }
+function loadModel(){if(window.FaceMesh)return Promise.resolve();if(loading)return loading;loading=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=CDN+'face_mesh.js';script.crossOrigin='anonymous';const timer=setTimeout(()=>fail(),20000);function fail(){clearTimeout(timer);script.remove();reject(new Error('Model could not load. Check your internet connection and try again.'))}script.onload=()=>{clearTimeout(timer);if(window.FaceMesh)resolve();else fail()};script.onerror=fail;document.head.append(script)}).catch(e=>{loading=null;throw e});return loading}
+function onResults(result,token){if(token!==generation||mode!=='running')return;const points=result.multiFaceLandmarks?.[0];if(!points||document.hidden){detector.lost();lastTracked=null;$('ear').textContent='—';$('signal').value=0;setStatus('Face not tracked','Face the camera in even lighting. Counts pause when tracking is lost.');return}
+const left=eyeRatio(points,[33,160,158,133,153,144],video.videoWidth,video.videoHeight),right=eyeRatio(points,[362,385,387,263,373,380],video.videoWidth,video.videoHeight);const ear=(left+right)/2,now=performance.now();
+if(!Number.isFinite(ear)||ear<=0||ear>.8){detector.lost();lastTracked=null;setStatus('Signal unavailable','Adjust your position and lighting.');return}
+const ready=detector.baseline!==null;const blink=detector.sample(ear,now);$('ear').textContent=ear.toFixed(2);$('signal').value=ear;
+if(!ready){lastTracked=null;setStatus('Calibrating','Keep your eyes naturally open. Calibration '+detector.samples.length+'/30 frames.');return}
+const b=bucket();if(lastTracked!==null&&now-lastTracked<=350)b.ms+=Math.max(0,now-lastTracked);lastTracked=now;if(blink){b.blinks++;refreshStats()}
+setStatus('Tracking','Blink naturally. Tracking is an estimate, not a medical measurement.')}
+function schedule(token){frame=requestAnimationFrame(async()=>{if(token!==generation||mode!=='running')return;if(!document.hidden&&video.readyState>=2&&video.currentTime!==lastVideo){lastVideo=video.currentTime;try{inflight=mesh.send({image:video});await inflight}catch(e){if(token===generation)await stop('Tracking interrupted. Restart to try again.',true);return}finally{inflight=null}}if(token===generation)schedule(token)})}
+function cameraError(e){if(e.name==='NotAllowedError')return 'Camera permission denied. Allow access in browser settings and retry.';if(e.name==='NotFoundError')return 'No camera found. Connect a camera and retry.';if(e.name==='NotReadableError')return 'Camera is busy or unavailable. Close other camera apps and retry.';return e.message||'Camera could not start.'}
+async function start(){if(mode!=='off')return;if(!navigator.mediaDevices?.getUserMedia){setStatus('Unavailable','Camera access requires HTTPS or localhost and a supported browser.');return}
+const token=++generation;mode='starting';buttons();setStatus('Starting','Requesting permission and loading the face model…');
+let acquired=null,created=null;
+try{acquired=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:640},height:{ideal:480},frameRate:{ideal:30,max:30},facingMode:'user'}});
+if(token!==generation){acquired.getTracks().forEach(t=>t.stop());return}
+stream=acquired;video.srcObject=stream;await video.play();await loadModel();if(token!==generation)return;
+created=new window.FaceMesh({locateFile:file=>CDN+file});created.setOptions({maxNumFaces:1,refineLandmarks:false,minDetectionConfidence:.6,minTrackingConfidence:.6});created.onResults(r=>onResults(r,token));mesh=created;
+for(const track of stream.getTracks())track.addEventListener('ended',()=>{if(token===generation)void stop('Camera disconnected.',true)},{once:true});
+detector.reset();lastTracked=null;lastVideo=-1;session={started:new Date().toISOString(),days:{}};data.active=session;persist();mode='running';buttons();setStatus('Calibrating','Keep your eyes naturally open for calibration.');refreshStats();schedule(token)
+}catch(e){if(token===generation)await stop(cameraError(e),true);else acquired?.getTracks().forEach(t=>t.stop())}}
+async function stop(message='Session ended. Camera released.',interrupted=false){if(mode==='off')return;++generation;mode='stopping';cancelAnimationFrame(frame);stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;const old=mesh;mesh=null;const pending=inflight;const finished=session;session=null;data.active=null;if(finished&&count(finished).ms>0)data.sessions.push({...finished,interrupted});persist();detector.reset();lastTracked=null;buttons();
+try{if(pending)await pending.catch(()=>{});if(old)await old.close()}catch{}finally{mode='off';buttons();setStatus('Camera off',message);$('ear').textContent='—';$('signal').value=0;refreshStats();renderHistory()}}
+$('start').addEventListener('click',start);$('stop').addEventListener('click',()=>{if(mode!=='stopping')void stop()});$('calibrate').addEventListener('click',()=>{detector.reset();lastTracked=null;setStatus('Calibrating','Keep your eyes naturally open.')});$('preview').checked=data.preview!==false;$('preview').onchange=()=>{data.preview=$('preview').checked;preview();persist()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){detector.lost();lastTracked=null;persist()}else{refreshStats();renderHistory();tick()}});
+window.addEventListener('pagehide',()=>{persist();++generation;cancelAnimationFrame(frame);stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;mode='off';session=null});
+window.addEventListener('pageshow',e=>{if(e.persisted){location.reload()}});
+function applyTheme(){document.documentElement.dataset.theme=data.theme==='light'?'light':'dark';$('theme').textContent=data.theme==='light'?'Dark mode':'Light mode'}
+$('theme').onclick=()=>{data.theme=data.theme==='light'?'dark':'light';applyTheme();persist()};applyTheme();
+let phase='focus',deadline=null,leftMs=1200000,audio=null;
+const options=[10,20,30,45,60];if(!options.includes(Number(data.interval)))data.interval=20;else data.interval=Number(data.interval);
+$('interval').value=data.interval;$('sound').checked=!!data.sound;leftMs=data.interval*60000;
+function unlockAudio(){if(!$('sound').checked)return;try{const C=window.AudioContext||window.webkitAudioContext;if(C){audio=audio||new C();audio.resume().catch(()=>{})}}catch{}}
+function tone(){if(!audio||!$('sound').checked)return;try{const osc=audio.createOscillator(),gain=audio.createGain();osc.connect(gain);gain.connect(audio.destination);osc.frequency.value=660;gain.gain.setValueAtTime(.08,audio.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.45);osc.start();osc.stop(audio.currentTime+.45)}catch{}}
+function tick(){if(deadline!==null){leftMs=remaining(deadline,Date.now());if(leftMs===0){deadline=null;tone();if(phase==='focus'){phase='ready';$('timer-message').textContent='Time for a break. Look away from the screen, then start the 20-second break when ready.'}else{phase='focus';leftMs=data.interval*60000;$('timer-message').textContent='Break complete. Start the next focus interval when ready.'}}}const sec=Math.ceil(leftMs/1000);$('timer').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');$('timer-label').textContent=phase==='focus'?'NEXT BREAK':phase==='ready'?'BREAK READY':'LOOK AWAY';$('timer-caption').textContent=phase==='focus'?'Focus interval':phase==='ready'?'20-second break':'Take a moment';$('ring').setAttribute('stroke-dasharray',(100*leftMs/(phase==='focus'?data.interval*60000:20000))+' 100');$('timer-start').textContent=deadline!==null?'Pause timer':phase==='ready'?'Start 20s break':leftMs===(phase==='focus'?data.interval*60000:20000)?'Start timer':'Resume timer'}
+$('timer-start').onclick=()=>{unlockAudio();if(deadline!==null){leftMs=remaining(deadline,Date.now());deadline=null}else{if(phase==='ready'){phase='break';leftMs=20000;$('timer-message').textContent='Look away from the screen for the next 20 seconds.'}deadline=Date.now()+leftMs}tick()};
+function resetTimer(){phase='focus';deadline=null;leftMs=data.interval*60000;$('timer-message').textContent='Timer ready. Start whenever you want.';tick()}
+$('timer-reset').onclick=resetTimer;$('interval').onchange=()=>{data.interval=Number($('interval').value);resetTimer();persist()};$('sound').onchange=()=>{data.sound=$('sound').checked;unlockAudio();persist()};
+$('export').onclick=()=>{const rows=[['session_started','local_date','detected_blinks','tracked_seconds','blinks_per_minute','status']];for(const s of all()){for(const [day,b] of Object.entries(s.days)){rows.push([s.started,day,b.blinks,(b.ms/1000).toFixed(2),b.ms>=15000?(b.blinks*60000/b.ms).toFixed(2):'',s===session?'active':s.interrupted?'interrupted':'complete'])}}const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='blink-studio-'+dateKey()+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('clear').onclick=()=>{if(mode!=='off'){$('storage-note').textContent='End your tracking session before deleting history.';return}if(!confirm('Delete all Blink Studio session history and legacy blink counters on this device?'))return;data.sessions=[];data.active=null;try{for(const k of ['blinkCount','dailyLog','streak','badges'])localStorage.removeItem(k)}catch{}persist();refreshStats();renderHistory();if(storageOK)$('storage-note').textContent='Local history deleted.'};
+setInterval(tick,250);setInterval(()=>{refreshStats();renderHistory();if(session)persist()},5000);persist();refreshStats();renderHistory();tick();buttons();
