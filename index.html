@@ -1,55 +1,42 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Smart Blink Assistant 3.2</title>
-  <!-- Redeploy -->
-
-  <link rel="stylesheet" href="style.css">
-
-  <!-- MediaPipe -->
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
-
-  <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A private, local-first blink tracker and screen break companion.">
+<meta name="theme-color" content="#101817">
+<title>Smart Blink Assistant — Blink Studio</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="script.js"></script>
 </head>
 <body>
-  <header>
-    <h1>Smart Blink Assistant 3.2</h1>
-  </header>
-
-  <main>
-    <section class="card" id="timerCard">
-      <h2>Next Reminder</h2>
-      <div id="timer"><span id="minutes">20</span>:<span id="seconds">00</span></div>
-    </section>
-
-    <section class="card" id="blinkCard">
-      <h2>Total Blinks Today</h2>
-      <div id="blinkCount">0</div>
-    </section>
-
-    <section class="card" id="streakCard">
-      <h2>Current Streak</h2>
-      <div id="streakDiv">0 days</div>
-      <h3>Badges</h3>
-      <div id="badgeDiv">None</div>
-    </section>
-
-    <section class="card" id="webcamCard">
-      <h2>Webcam</h2>
-      <video id="webcam" autoplay playsinline width="320" height="240"></video>
-    </section>
-
-    <section class="card" id="chartCard">
-      <h2>Blinks per Session</h2>
-      <canvas id="blinkChart"></canvas>
-    </section>
-
-  </main>
-
-  <script src="script.js"></script>
-</body>
-</html>
+<a class="skip" href="#main">Skip to dashboard</a>
+<header class="top"><a class="brand" href="./"><span class="mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M4 20Q20 2 36 20Q20 38 4 20Z" stroke="currentColor" stroke-width="2.5"/><circle cx="20" cy="20" r="6" fill="currentColor"/></svg></span><span>blink<span class="accent">studio.</span><small>SMART BLINK ASSISTANT</small></span></a><div class="top-actions"><span class="privacy"><span class="dot"></span> Local-first</span><button id="theme" class="ghost" aria-label="Switch color theme">Light mode</button></div></header>
+<main id="main">
+<section class="intro"><div><p class="eyebrow">YOUR DIGITAL WELLNESS SPACE / 04</p><h1>Work with <em>awareness.</em></h1><p>Notice your blinking habits. Make room for regular screen breaks.</p></div><div class="date" id="date"></div></section>
+<section class="stats" aria-label="Today's statistics">
+<article class="panel stat"><span>Detected today</span><strong id="today">0</strong><small>Estimated blinks</small></article>
+<article class="panel stat"><span>Session blink rate</span><strong id="rate">—</strong><small>Per tracked minute</small></article>
+<article class="panel stat"><span>Face tracked</span><strong id="tracked">0:00</strong><small>Current session</small></article>
+<article class="panel stat"><span>Practice streak</span><strong id="streak">0</strong><small>Days with ≥ 1 min tracked</small></article>
+</section>
+<div class="workspace">
+<section class="panel camera-panel" aria-labelledby="cam-title">
+<div class="panel-head"><div><p class="eyebrow">01 / COMPUTER VISION</p><h2 id="cam-title">Live tracking</h2></div><span id="status" role="status" class="status">Camera off</span></div>
+<div class="view"><video id="webcam" autoplay muted playsinline hidden></video><div id="placeholder" class="placeholder"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" opacity=".15"/><circle cx="60" cy="60" r="39" fill="none" stroke="currentColor" opacity=".3"/><path d="M25 60Q60 22 95 60Q60 98 25 60Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="60" cy="60" r="11" fill="currentColor"/></svg><strong id="view-title">Your camera is off</strong><span id="view-note">Start a session when you're ready.</span></div><span class="view-label">ON-DEVICE PROCESSING</span></div>
+<div class="controls"><button class="primary" id="start">Start tracking</button><button id="stop" disabled>End session</button><button id="calibrate" disabled>Recalibrate</button><label class="toggle"><input type="checkbox" id="preview" checked> Show preview</label></div>
+<p id="camera-note" class="note" role="status">Camera permission is requested only when you start. No video is stored or uploaded.</p>
+<div class="signal"><div><span>Eye openness</span><strong id="ear">—</strong></div><meter id="signal" min="0" max="0.5" value="0" aria-label="Estimated eye openness"></meter><div><span>Session blinks</span><strong id="session-count">0</strong></div></div>
+</section>
+<section class="panel timer-panel" aria-labelledby="break-title"><div class="panel-head"><div><p class="eyebrow">02 / TAKE A MOMENT</p><h2 id="break-title">Screen break</h2></div></div>
+<div class="dial"><svg viewBox="0 0 180 180" aria-hidden="true"><circle class="dial-track" cx="90" cy="90" r="77"/><circle id="ring" class="dial-fill" cx="90" cy="90" r="77" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 90 90)"/></svg><div><span id="timer-label">NEXT BREAK</span><strong id="timer">20:00</strong><small id="timer-caption">Focus interval</small></div></div>
+<div class="timer-actions"><button class="primary" id="timer-start">Start timer</button><button id="timer-reset">Reset</button></div>
+<label class="field">Focus interval <select id="interval"><option value="10">10 minutes</option><option value="20" selected>20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
+<label class="toggle"><input id="sound" type="checkbox"> Play reminder tone</label>
+<p class="note" id="timer-message" role="status">Try looking at a distant object for 20 seconds during a break. The timer works without the camera.</p></section>
+</div>
+<div class="workspace lower">
+<section class="panel" aria-labelledby="history-title"><div class="panel-head"><div><p class="eyebrow">03 / YOUR PATTERNS</p><h2 id="history-title">Activity overview</h2></div><button id="export">Export CSV</button></div><p class="note">Last 7 calendar days · detected blinks</p><div id="chart" class="chart" aria-label="Seven day blink history"></div><div class="table-wrap"><table><caption>Recent completed sessions (including interrupted sessions)</caption><thead><tr><th scope="col">Started</th><th scope="col">Blinks</th><th scope="col">Tracked</th><th scope="col">Rate/min</th></tr></thead><tbody id="history"></tbody></table></div></section>
+<section class="panel about"><p class="eyebrow">04 / BUILT FOR YOU</p><h2>Small habits, better awareness.</h2><p>Tracking estimates blinks from eye landmarks. Lighting, glasses, head angle and camera frame rate affect accuracy.</p><p>Use even lighting, face the camera and keep your eyes naturally open during calibration. This is a personal wellness experiment, not a medical device or diagnostic tool.</p><div class="rule"></div><h3>Your data stays yours</h3><p>Session summaries and preferences are saved in this browser only. The detection library is downloaded from a CDN; camera images are processed locally.</p><button id="clear" class="danger">Delete local history</button><p id="storage-note" class="note" role="status"></p></section>
+</div>
+</main><footer><span>BLINK STUDIO / v4.0</span><span>Designed and built by Harsha Divate · <a href="https://github.com/HarshaDivate/SmartBlinkAssistant">Source code</a></span></footer>
+</body></html>
